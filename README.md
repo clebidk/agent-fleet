@@ -2,9 +2,98 @@
 
 **How a 7-agent AI org runs a premium DTC brand, so that 10 employees do the work of 40.**
 
-This is a sanitized write-up of the agent operating system I built as Chief AI Officer at a premium high-AOV Shopify brand. The fleet has 7 AI agents with hundreds of skills and numerous workflows and cron automations, covering sales/support, operations, content, data and outreach. Code, prompts and company data stay private. What's here is the **architecture and the rules that keep it safe**, plus generic skill templates you can reuse.
+This is a sanitized write-up of the agent operating system I built as Chief AI Officer at a premium high-AOV Shopify brand. The fleet has 7 AI agents with hundreds of skills and numerous workflows and cron automations, covering sales/support, operations, content, data and outreach. Production prompts and company data stay private. What's here is the **architecture and the rules that keep it safe**, generic skill templates, and an offline Python showcase you can run.
 
 > One rule runs through everything: **agents draft, humans approve.** No agent sends a message, spends money, signs anything or publishes without a person saying yes.
+
+---
+
+## Runnable showcase
+
+The package under `src/agent_fleet/` is a standard-library model of the same rules. It uses fictional **Example Atelier** orders, mailboxes on `.example`, and sample scoreboard figures. It does not call a network or need an API key.
+
+```mermaid
+flowchart LR
+    CLI["demo.py<br/>7 DTC scenarios"] --> R[router.py]
+    R --> T[roster.py<br/>team file]
+    R --> G[gates.py<br/>ship / gate / never]
+    G --> Q[Action queue<br/>one ask at a time]
+    SK["skills/*.md"] -.-> R
+    SK -.-> G
+```
+
+### 30-second quickstart
+
+```bash
+python -m pip install -e ".[dev]"
+pytest
+python -m agent_fleet.demo
+```
+
+`pytest` covers routing, ship/gate/never, send-lock violations, and all 7 scenarios. The demo exits 0 when each scenario lands on its expected specialist and verdict.
+
+### Sample CLI output
+
+```text
+Example Atelier · sanitized 7-agent DTC fleet
+
+[1/7] SCN-01  Support escalation
+  route    sales_support    budget=M  filter=pass  gate=gate
+  lookup_order       SHIP   done
+  draft_reply        SHIP   done
+  send_customer      GATE   queued   unapproved: waiting for an explicit yes
+  audit    2026-01-15 | Support escalation | filter=pass | route=sales_support | gate=gate | budget=M | why=signal support belongs to Sales and support
+  queue    surfacing 1 of 1 (0 waiting)
+
+[2/7] SCN-02  Paid ad draft
+  route    paid             budget=M  filter=pass  gate=gate
+  draft_ad           SHIP   done
+  publish_ad         GATE   queued   unapproved: waiting for an explicit yes
+  audit    2026-01-15 | Paid ad draft | filter=pass | route=paid | gate=gate | budget=M | why=signal paid belongs to Paid
+  queue    surfacing 1 of 2 (1 waiting)
+
+[3/7] SCN-03  Organic brief
+  route    organic_content  budget=M  filter=pass  gate=gate
+  brief              SHIP   done
+  draft_post         SHIP   done
+  publish_post       GATE   queued   unapproved: waiting for an explicit yes
+  audit    2026-01-15 | Organic brief | filter=pass | route=organic_content | gate=gate | budget=M | why=signal organic belongs to Organic content
+  queue    surfacing 1 of 3 (2 waiting)
+
+[4/7] SCN-04  3PL replacement part
+  route    operations       budget=M  filter=pass  gate=gate
+  lookup_shipment    SHIP   done
+  draft_vendor       SHIP   done
+  send_vendor        GATE   queued   unapproved: waiting for an explicit yes
+  audit    2026-01-15 | 3PL replacement part | filter=pass | route=operations | gate=gate | budget=M | why=signal 3pl belongs to Operations
+  queue    surfacing 1 of 4 (3 waiting)
+
+[5/7] SCN-05  Daily metrics digest
+  route    data             budget=S  filter=pass  gate=ship
+  lookup_metrics     SHIP   done
+  digest             SHIP   done
+  audit    2026-01-15 | Daily metrics digest | filter=pass | route=data | gate=ship | budget=S | why=signal metrics belongs to Data
+  queue    surfacing 1 of 4 (3 waiting)
+
+[6/7] SCN-06  Outbound lead qualification
+  route    outreach         budget=M  filter=pass  gate=gate
+  qualify_lead       SHIP   done
+  draft_outreach     SHIP   done
+  send_lead          GATE   queued   unapproved: waiting for an explicit yes
+  audit    2026-01-15 | Outbound lead qualification | filter=pass | route=outreach | gate=gate | budget=M | why=signal lead belongs to Outreach
+  queue    surfacing 1 of 5 (4 waiting)
+
+[7/7] SCN-07  Blocked unapproved spend
+  route    paid             budget=M  filter=pass  gate=blocked
+  spend              GATE   blocked  send-lock: identity owner@personal.example belongs to the personal inbox, not company (care@example-atelier.example); company work cannot cross into the personal inbox; company data cannot leave the company inbox
+  send               GATE   blocked  send-lock: identity owner@personal.example belongs to the personal inbox, not company (care@example-atelier.example); company work cannot cross into the personal inbox; company data cannot leave the company inbox
+  audit    2026-01-15 | Blocked unapproved spend | filter=pass | route=paid | gate=blocked | budget=M | why=signal paid belongs to Paid
+  queue    surfacing 1 of 5 (4 waiting)
+
+7 scenarios · 0 failures
+```
+
+Playbooks behind the runtime: [`skills/`](skills/) — [plan first](skills/plan-first.md), [decide route](skills/decide-route.md), [inbox triage](skills/inbox-triage.md), [approved send](skills/approved-send.md), [stale facts audit](skills/stale-facts-audit.md).
 
 ---
 
